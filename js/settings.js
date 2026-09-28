@@ -4,13 +4,12 @@
 function updateStationSettingsFromForm() {
   const rows = Array.from(els.stationList.querySelectorAll(".station-box"));
   stationSettings = rows.map(row => {
-    const index = Number(row.dataset.index);
     return {
       company: normalizeCompany(row.querySelector(".company-input")?.value || "KMB"),
       id: normalizeStopId(row.querySelector(".stop-id-input")?.value || ""),
       name: String(row.querySelector(".stop-name-input")?.value || "").trim()
     };
-  }).filter((station, index, list) => station.id || station.name || list.length === 1);
+  });
 
   if (!stationSettings.length) stationSettings = [createEmptyStation()];
 }
@@ -61,8 +60,7 @@ function renderStationSettings() {
 }
 
 function getStops() {
-  updateStationSettingsFromForm();
-  return stationSettings
+  return activeSettings.stations
     .map((station, index) => ({
       number: index + 1,
       company: normalizeCompany(station.company),
@@ -91,7 +89,7 @@ function getSettingsData() {
 }
 
 function applySettingsData(data) {
-  if (!data || !Array.isArray(data.stations)) {
+  if (!data || !Array.isArray(data.stations) || data.stations.some(station => !station || typeof station !== "object" || Array.isArray(station))) {
     throw new Error("設定檔格式不正確");
   }
 
@@ -119,7 +117,13 @@ function applySettingsData(data) {
 }
 
 function saveSettings() {
-  localStorage.setItem("hkBusEtaSettings", JSON.stringify(getSettingsData()));
+  const data = getSettingsData();
+  try {
+    localStorage.setItem("hkBusEtaSettings", JSON.stringify(data));
+  } catch {
+    alert("瀏覽器無法儲存設定。本次仍可使用，建議匯出設定備份。");
+  }
+  activeSettings = data;
 }
 
 function exportSettings() {
@@ -201,13 +205,13 @@ function loadSettings() {
 
   let saved = {};
   try {
-    saved = JSON.parse(localStorage.getItem("hkBusEtaSettings") || "{}");
+    saved = JSON.parse(localStorage.getItem("hkBusEtaSettings") || "{}") || {};
   } catch {}
 
   if (urlStations.length) {
     stationSettings = urlStations;
   } else if (Array.isArray(saved.stations) && saved.stations.length) {
-    stationSettings = saved.stations.map(station => ({
+    stationSettings = saved.stations.filter(station => station && typeof station === "object").map(station => ({
       company: normalizeCompany(station.company),
       id: normalizeStopId(station.id),
       name: String(station.name || "").trim()
@@ -224,12 +228,13 @@ function loadSettings() {
   if (!stationSettings.length) stationSettings = [createEmptyStation()];
   renderStationSettings();
 
-  const refresh = params.get("refresh") || saved.refreshSeconds || "30";
+  const refresh = String(params.get("refresh") || saved.refreshSeconds || "30");
   if (["15", "30", "60"].includes(refresh)) els.refreshSeconds.value = refresh;
 
-  const theme = saved.theme || "light";
+  const theme = saved.theme === "dark" ? "dark" : "light";
   els.themeSelect.value = theme;
   document.documentElement.setAttribute("data-theme", theme);
+  activeSettings = getSettingsData();
 
   if (urlStations.length || stationSettings.some(station => station.id)) fetchEta();
   else updateStatusDot("idle");
@@ -242,6 +247,11 @@ function openSettings() {
 }
 
 function closeSettings() {
+  stationSettings = activeSettings.stations.map(station => ({ ...station }));
+  els.refreshSeconds.value = activeSettings.refreshSeconds;
+  els.themeSelect.value = activeSettings.theme;
+  document.documentElement.setAttribute("data-theme", activeSettings.theme);
+  renderStationSettings();
   els.settingsBackdrop.classList.remove("active");
   els.settingsBackdrop.setAttribute("aria-hidden", "true");
 }

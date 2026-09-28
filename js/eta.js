@@ -59,7 +59,7 @@ function groupByRoute(items) {
     if (!route) continue;
 
     const etaDate = parseEta(item.eta);
-    if (!etaDate) continue;
+    if (!etaDate || etaDate.getTime() < Date.now() - 60000) continue;
 
     const dest = getDestination(item);
     const dir = String(item.dir || "").toUpperCase();
@@ -126,7 +126,7 @@ function renderAllStops() {
           <div class="stop-meta">${safeText(companyLabel(stop.company))}｜更新：${safeText(lastUpdatedText || "--")}｜Stop ID：${safeText(stop.id)}</div>
         </div>
         <section class="list">
-          ${renderRoutes(groups)}
+          ${stopErrors[stationKey(stop)] ? `<div class="error">${safeText(stopErrors[stationKey(stop)])}，稍後自動重試。</div>` : renderRoutes(groups)}
         </section>
       </section>`;
   }).join("");
@@ -168,6 +168,7 @@ function renderRoutes(groups) {
 }
 
 function updateStatusDot(status) {
+  etaStatus = status;
   if (status === "loading") {
     els.statusDot.textContent = "↻";
     els.statusDot.title = "讀取中";
@@ -185,52 +186,51 @@ function updateStatusDot(status) {
 }
 
 async function fetchEta() {
+  const version = ++etaRequestVersion;
+  clearTimeout(timer);
+  etaController?.abort();
+  nextRefreshAt = 0;
   const stops = getStops();
-
   if (!stops.length) {
-    updateStatusDot("idle");
-    els.stationsWrap.innerHTML = `<div class="error">請按左上角 ⚙ 輸入最少一個巴士站 ID。</div>`;
+    stopData = {};
+    stopErrors = {};
+    lastUpdatedText = "";
+    document.title = "香港巴士到站時間 ETA";
+    renderAllStops();
     return;
   }
-
+  const controller = new AbortController();
+  etaController = controller;
+  const timeout = setTimeout(() => controller.abort(), 15000);
   updateStatusDot("loading");
-
   try {
-    const results = await Promise.all(stops.map(async stop => {
-      const response = await fetch(buildApiUrl(stop), { cache: "no-store" });
-      if (!response.ok) throw new Error(`${stop.name} ${companyLabel(stop.company)} HTTP ${response.status}`);
+    const results = await Promise.allSettled(stops.map(async stop => {
+      const response = await fetch(buildApiUrl(stop), { cache: "no-store", signal: controller.signal });
+      if (!response.ok) throw new Error("HTTP " + response.status);
       const json = await response.json();
-      return { key: stationKey(stop), data: json.data || [] };
+      if (!Array.isArray(json.data)) throw new Error("資料格式不正確");
+      return json.data;
     }));
-
+    if (version !== etaRequestVersion) return;
     stopData = {};
-    for (const result of results) {
-      stopData[result.key] = result.data;
-    }
-
+    stopErrors = {};
+    results.forEach((result, index) => {
+      const key = stationKey(stops[index]);
+      if (result.status === "fulfilled") stopData[key] = result.value;
+      else stopErrors[key] = "無法讀取到站資料，請檢查車站 ID 或網絡";
+    });
     lastUpdatedText = new Intl.DateTimeFormat("zh-Hant-HK", {
-      hour: "2-digit",
-      minute: "2-digit",
-      second: "2-digit",
-      hour12: false
+      hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false
     }).format(new Date());
-
     renderAllStops();
-
-    nextRefreshAt = Date.now() + Number(els.refreshSeconds.value) * 1000;
-    updateStatusDot("ok");
-    saveSettings();
-
-    clearTimeout(timer);
-    timer = setTimeout(fetchEta, Number(els.refreshSeconds.value) * 1000);
-  } catch (error) {
-    els.stationsWrap.innerHTML = `
-      <div class="error">
-        無法讀取公開 API。<br>
-        請檢查巴士公司、Stop ID 或網絡連線。<br>
-        錯誤：${safeText(error.message)}
-      </div>`;
-    nextRefreshAt = Date.now() + Number(els.refreshSeconds.value) * 1000;
-    updateStatusDot("error");
+    updateStatusDot(Object.keys(stopErrors).length ? "error" : "ok");
+  } finally {
+    clearTimeout(timeout);
+    if (version === etaRequestVersion) {
+      const delay = Number(activeSettings.refreshSeconds) * 1000;
+      nextRefreshAt = Date.now() + delay;
+      if (etaStatus === "ok") updateStatusDot("ok");
+      timer = setTimeout(fetchEta, delay);
+    }
   }
 }

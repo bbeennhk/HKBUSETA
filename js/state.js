@@ -25,3 +25,8 @@ let nextRefreshAt = 0;
 let lastUpdatedText = "";
 let stopData = {};
 let stationSettings = [{ company: "KMB", id: "", name: "" }];
+let activeSettings = { stations: stationSettings.map(station => ({ ...station })), refreshSeconds: "30", theme: "light" };
+let etaStatus = "idle";
+let etaRequestVersion = 0;
+let etaController = null;
+let stopErrors = {};

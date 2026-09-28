@@ -46,8 +46,8 @@ els.saveSettingsBtn.addEventListener("click", () => {
 
 setInterval(() => {
   updateSystemTime();
-  if (nextRefreshAt) updateStatusDot("ok");
-  if (Object.keys(stopData).length) renderAllStops();
+  if (nextRefreshAt && etaStatus === "ok") updateStatusDot("ok");
+  if (Object.keys(stopData).length && etaStatus !== "loading") renderAllStops();
 }, 1000);
 
 updateSystemTime();
