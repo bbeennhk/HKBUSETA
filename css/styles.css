@@ -482,17 +482,21 @@ button:disabled, select:disabled { opacity: .5; cursor: not-allowed; }
 .settings-credit {
   margin-top: 12px;
   text-align: center;
-  font-size: 9px;
-  line-height: 1.2;
+  font-size: 1rem;
+  line-height: 1.6;
 }
 
 .settings-credit a {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  font-size: 13px;
+  gap: 6px;
   color: var(--muted);
   text-decoration: none;
+}
+
+.settings-credit img {
+  height: 1.5em;
+  width: auto;
 }
 
 .settings-credit a:active {
