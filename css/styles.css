@@ -487,9 +487,12 @@ button:disabled, select:disabled { opacity: .5; cursor: not-allowed; }
 }
 
 .settings-credit a {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 13px;
   color: var(--muted);
   text-decoration: none;
-  opacity: .55;
 }
 
 .settings-credit a:active {
